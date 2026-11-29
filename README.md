@@ -54,7 +54,7 @@ Agents upload media, stage drafts, inspect the calendar, manage webhooks, and re
 - **Web app:** Sign in at [app.lumi.owenisas.com](https://app.lumi.owenisas.com/#developer) and create a workspace key (`lumi_sk_...`).
 - **Agent self-signup:** `POST https://app.lumi.owenisas.com/v1/agents/register` returns a draft-only API key plus a human `claim_url` (14-day free trial upon claim).
 
-## 15 MCP Tools
+## 19 MCP Tools
 
 | Tool | Purpose |
 | --- | --- |
@@ -65,8 +65,12 @@ Agents upload media, stage drafts, inspect the calendar, manage webhooks, and re
 | `lumi_get_post` | Inspect a post, version, and per-channel delivery receipts |
 | `lumi_schedule_calendar` | Read upcoming scheduled items in a date window |
 | `lumi_approve_post` | Approve a version-locked post (scoped keys only) |
+| `lumi_reschedule_post` | Reschedule an approved post before delivery starts (scoped keys only) |
 | `lumi_retry_post` | Retry a failed or unknown delivery |
 | `lumi_cancel_post` | Cancel a pending approval or scheduled post |
+| `lumi_list_comments` | Read recent YouTube viewer comment threads and existing drafts |
+| `lumi_draft_comment_reply` | Stage a suggested YouTube comment reply for human approval |
+| `lumi_list_comment_drafts` | List staged, posted, dismissed, or failed YouTube reply drafts |
 | `lumi_analytics_overview` | Workspace review-safe delivery and channel stats |
 | `lumi_post_metrics` | Per-post milestone metrics |
 | `lumi_account_metrics` | Per-account channel metrics |

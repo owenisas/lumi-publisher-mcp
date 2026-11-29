@@ -19,35 +19,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, TextIO
 
-IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
-VIDEO_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4", ".webm": "video/webm"}
-
-
-def multipart_stream(boundary: str, fields: dict[str, str], file_field: str, path: Path, content_type: str):
-    """Stream multipart/form-data without loading large videos into RAM."""
-    parts_head = []
-    for k, v in fields.items():
-        parts_head.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
-    safe_name = path.name.replace("\"", "_").replace("\r", "_").replace("\n", "_")
-    parts_head.append(
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"{file_field}\"; filename=\"{safe_name}\"\r\n"
-        f"Content-Type: {content_type}\r\n\r\n".encode()
-    )
-    head = b"".join(parts_head)
-    tail = f"\r\n--{boundary}--\r\n".encode()
-    total_len = len(head) + path.stat().st_size + len(tail)
-
-    def gen():
-        yield head
-        with path.open("rb") as fh:
-            while chunk := fh.read(1024 * 1024):
-                yield chunk
-        yield tail
-
-    return total_len, gen()
+from .core.common import IMAGE_TYPES, VIDEO_TYPES, multipart_stream
 
 DEFAULT_BASE_URL = "https://app.lumi.owenisas.com"
-SERVER_INFO = {"name": "lumi-publisher", "version": "0.2.0"}
+SERVER_INFO = {"name": "lumi-publisher", "version": "0.3.0"}
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL = "2024-11-05"
 
@@ -234,13 +209,14 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "lumi_analytics_overview",
-        "description": "Workspace telemetry overview: connected account follower/view counts, deltas, 24h publish health, and YouTube daily quota remaining.",
+        "description": "Workspace telemetry overview: connected account follower/view counts, deltas, 24h publish health, and YouTube daily quota remaining. Pass refresh=true to pull live stats for all connected channels.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "platform": {"type": "string", "description": "Optional platform filter (e.g. youtube, pinterest, bluesky, mastodon, telegram)."},
+                "platform": {"type": "string", "description": "Optional platform filter (e.g. youtube, pinterest, bluesky, mastodon, telegram, threads, instagram)."},
                 "from": {"type": "string", "description": "Optional window start (ISO-8601 or Unix seconds)."},
                 "to": {"type": "string", "description": "Optional window end (ISO-8601 or Unix seconds)."},
+                "refresh": {"type": "boolean", "description": "If true, pull live metrics across connected accounts before returning."},
             },
             "additionalProperties": False,
         },
@@ -292,7 +268,7 @@ TOOLS: list[dict[str, Any]] = [
                 "events": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Event names (post.approved, post.published, post.failed, post.kept, account.needs_reconnect, analytics.milestone).",
+                    "description": "Event names (post.approved, post.rescheduled, post.published, post.failed, post.kept, account.needs_reconnect, analytics.milestone, comment.replied).",
                 },
                 "description": {"type": "string"},
             },
@@ -312,6 +288,64 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "lumi_reschedule_post",
+        "description": "Change the publish time of an already-approved scheduled post before delivery starts (requires approve scope).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "post_id": {"type": "string", "description": "Post ID (p...)."},
+                "when": {"type": "string", "description": "New ISO-8601 UTC timestamp (>=2 min ahead) or 'now'."},
+            },
+            "required": ["post_id", "when"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_list_comments",
+        "description": "List recent YouTube comment threads across connected channels along with any staged reply drafts.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "account_id": {"type": "string", "description": "Optional YouTube account ID (a...) to filter."},
+                "video_id": {"type": "string", "description": "Optional YouTube video ID to filter."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_draft_comment_reply",
+        "description": "Stage a suggested reply to a YouTube comment for human review and approval in Lumi (never auto-posts).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "account_id": {"type": "string", "description": "Connected YouTube account ID (a...)."},
+                "parent_comment_id": {"type": "string", "description": "Top-level YouTube comment ID to reply to."},
+                "reply_text": {"type": "string", "description": "Draft reply text for the human creator to review."},
+                "video_id": {"type": "string", "description": "Optional YouTube video ID for context."},
+                "video_title": {"type": "string", "description": "Optional video title for context."},
+                "author_name": {"type": "string", "description": "Optional commenter display name."},
+                "author_avatar": {"type": "string", "description": "Optional commenter avatar URL."},
+                "comment_text": {"type": "string", "description": "Optional original comment text for reviewer context."},
+                "comment_published_at": {"type": "string", "description": "Optional ISO-8601 timestamp of the original comment."},
+            },
+            "required": ["account_id", "parent_comment_id", "reply_text"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_list_comment_drafts",
+        "description": "List staged, posted, dismissed, or failed YouTube comment reply drafts in this workspace.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "state": {"type": "string", "enum": ["draft", "posted", "dismissed", "failed"]},
+                "account_id": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -325,13 +359,17 @@ TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     "lumi_approve_post": {"title": "Approve Post (Scoped)", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
     "lumi_get_post": {"title": "Get Post Details", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_retry_post": {"title": "Retry Failed Delivery", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
-    "lumi_cancel_post": {"title": "Cancel Scheduled Post", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
+    "lumi_cancel_post": {"title": "Cancel Waiting Draft", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
     "lumi_analytics_overview": {"title": "Workspace Analytics Overview", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_post_metrics": {"title": "Post Delivery Metrics", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_account_metrics": {"title": "Channel Account Metrics", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_list_webhooks": {"title": "List Webhooks", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_create_webhook": {"title": "Create Signed Webhook", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
     "lumi_delete_webhook": {"title": "Delete Webhook", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
+    "lumi_reschedule_post": {"title": "Reschedule Scheduled Post", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    "lumi_list_comments": {"title": "List YouTube Comments", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    "lumi_draft_comment_reply": {"title": "Draft YouTube Comment Reply", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+    "lumi_list_comment_drafts": {"title": "List Comment Reply Drafts", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
 }
 
 for _t in TOOLS:
@@ -474,11 +512,36 @@ class LumiClient:
         return parsed if isinstance(parsed, dict) else {"data": parsed}
 
 
-class MCPServer:
-    """JSON-RPC 2.0 MCP server dispatching the 9 Lumi tools."""
+    def reschedule_post(self, post_id: str, when: str) -> dict[str, Any]:
+        return self.request_json("POST", f"/v1/posts/{urllib.parse.quote(post_id, safe='')}/reschedule",
+                                 json_body={"when": when})
 
-    def __init__(self, client: LumiClient | None = None) -> None:
+    def list_comments(self, *, account_id: str = "", video_id: str = "", limit: int = 25) -> dict[str, Any]:
+        params: dict[str, str] = {"limit": str(limit)}
+        if account_id:
+            params["account_id"] = account_id
+        if video_id:
+            params["video_id"] = video_id
+        return self.request_json("GET", "/v1/comments", params=params)
+
+    def draft_comment_reply(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self.request_json("POST", "/v1/comments/draft", json_body=body)
+
+    def list_comment_drafts(self, *, state: str = "", account_id: str = "") -> dict[str, Any]:
+        params: dict[str, str] = {}
+        if state:
+            params["state"] = state
+        if account_id:
+            params["account_id"] = account_id
+        return self.request_json("GET", "/v1/comments/drafts", params=params)
+
+
+class MCPServer:
+    """JSON-RPC 2.0 MCP server dispatching all 19 Lumi tools."""
+
+    def __init__(self, client: LumiClient | None = None, *, allow_local_files: bool = True) -> None:
         self._client = client or LumiClient()
+        self._allow_local_files = allow_local_files
         self._handlers: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
             "lumi_list_accounts": self._list_accounts,
             "lumi_upload_media": self._upload_media,
@@ -495,12 +558,22 @@ class MCPServer:
             "lumi_list_webhooks": self._list_webhooks,
             "lumi_create_webhook": self._create_webhook,
             "lumi_delete_webhook": self._delete_webhook,
+            "lumi_reschedule_post": self._reschedule_post,
+            "lumi_list_comments": self._list_comments,
+            "lumi_draft_comment_reply": self._draft_comment_reply,
+            "lumi_list_comment_drafts": self._list_comment_drafts,
         }
 
     def _list_accounts(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._client.request_json("GET", "/v1/accounts")
 
     def _upload_media(self, args: dict[str, Any]) -> dict[str, Any]:
+        if not self._allow_local_files:
+            raise ValueError(
+                "lumi_upload_media reads local file paths and is only available over stdio MCP. "
+                "When using hosted HTTP /mcp, upload media via POST /v1/media/upload (multipart form field 'file') "
+                "and pass the returned media_id to lumi_create_post."
+            )
         file_path = args.get("file_path")
         if not isinstance(file_path, str) or not file_path.strip():
             raise ValueError("file_path is required.")
@@ -575,6 +648,8 @@ class MCPServer:
             params["from"] = str(args["from"])
         if args.get("to"):
             params["to"] = str(args["to"])
+        if args.get("refresh"):
+            params["refresh"] = "true"
         return self._client.request_json("GET", "/v1/analytics/overview", params=params or None)
 
     def _post_metrics(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -619,6 +694,42 @@ class MCPServer:
             raise ValueError("webhook_id is required.")
         safe_id = urllib.parse.quote(wh_id.strip(), safe="")
         return self._client.request_json("DELETE", f"/v1/webhooks/{safe_id}")
+
+    def _reschedule_post(self, args: dict[str, Any]) -> dict[str, Any]:
+        post_id = args.get("post_id")
+        when = args.get("when")
+        if not isinstance(post_id, str) or not post_id.strip():
+            raise ValueError("post_id is required.")
+        if not isinstance(when, str) or not when.strip():
+            raise ValueError("when is required.")
+        return self._client.reschedule_post(post_id.strip(), when.strip())
+
+    def _list_comments(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self._client.list_comments(
+            account_id=str(args.get("account_id") or "").strip(),
+            video_id=str(args.get("video_id") or "").strip(),
+            limit=int(args.get("limit") or 25),
+        )
+
+    def _draft_comment_reply(self, args: dict[str, Any]) -> dict[str, Any]:
+        for req in ("account_id", "parent_comment_id", "reply_text"):
+            if not isinstance(args.get(req), str) or not str(args[req]).strip():
+                raise ValueError(f"{req} is required.")
+        payload: dict[str, Any] = {
+            "account_id": str(args["account_id"]).strip(),
+            "parent_comment_id": str(args["parent_comment_id"]).strip(),
+            "reply_text": str(args["reply_text"]).strip(),
+        }
+        for key in ("video_id", "video_title", "author_name", "author_avatar", "comment_text", "comment_published_at"):
+            if args.get(key):
+                payload[key] = str(args[key])
+        return self._client.draft_comment_reply(payload)
+
+    def _list_comment_drafts(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self._client.list_comment_drafts(
+            state=str(args.get("state") or "").strip(),
+            account_id=str(args.get("account_id") or "").strip(),
+        )
 
     @staticmethod
     def _ok(req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
