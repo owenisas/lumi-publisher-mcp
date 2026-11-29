@@ -13,7 +13,7 @@ Agents upload media, stage drafts, inspect the calendar, manage webhooks, and re
 
 ## Supported platforms
 
-- **Live now:** YouTube (public beta), Bluesky, Telegram, Mastodon, Discord
+- **Live now:** YouTube, Bluesky, Telegram, Mastodon, Discord
 - **In platform review / tester preview:** TikTok, Pinterest, Instagram, Threads, Facebook, Bilibili
 
 ## Connect via Remote Streamable HTTP (recommended)
