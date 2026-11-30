@@ -159,9 +159,18 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "description": "Exact post version being approved.",
                 },
-                "tiktok": {"type": "object", "description": "Optional per-account TikTok posting choices."},
-                "youtube": {"type": "object", "description": "Optional per-account YouTube posting choices."},
-                "pinterest": {"type": "object", "description": "Optional per-account Pinterest board choices."},
+                "tiktok": {
+                    "type": "object",
+                    "description": "Per-account TikTok choices map: {account_id: {mode: 'inbox'}} (API keys use inbox mode; direct requires creator UI consent).",
+                },
+                "youtube": {
+                    "type": "object",
+                    "description": "Required for YouTube targets: {account_id: {privacy: 'public'|'unlisted'|'private', kids: true|false, tags?: string[], playlist_id?: string}}.",
+                },
+                "pinterest": {
+                    "type": "object",
+                    "description": "Required for Pinterest targets: {account_id: {board_id: string}} (list boards via GET /v1/pinterest/{account_id}/boards).",
+                },
             },
             "required": ["post_id", "when", "version"],
             "additionalProperties": False,
@@ -197,7 +206,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "lumi_cancel_post",
-        "description": "Cancel / set aside a waiting post (moves it to kept state).",
+        "description": "Cancel a waiting draft or an approved scheduled post before delivery starts (unschedules it and moves it to kept state).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -359,13 +368,13 @@ TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     "lumi_approve_post": {"title": "Approve Post (Scoped)", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
     "lumi_get_post": {"title": "Get Post Details", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_retry_post": {"title": "Retry Failed Delivery", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
-    "lumi_cancel_post": {"title": "Cancel Waiting Draft", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
+    "lumi_cancel_post": {"title": "Cancel Waiting or Scheduled Post", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
     "lumi_analytics_overview": {"title": "Workspace Analytics Overview", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_post_metrics": {"title": "Post Delivery Metrics", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_account_metrics": {"title": "Channel Account Metrics", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_list_webhooks": {"title": "List Webhooks", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_create_webhook": {"title": "Create Signed Webhook", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
-    "lumi_delete_webhook": {"title": "Delete Webhook", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
+    "lumi_delete_webhook": {"title": "Delete Webhook", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
     "lumi_reschedule_post": {"title": "Reschedule Scheduled Post", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_list_comments": {"title": "List YouTube Comments", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_draft_comment_reply": {"title": "Draft YouTube Comment Reply", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
@@ -705,10 +714,12 @@ class MCPServer:
         return self._client.reschedule_post(post_id.strip(), when.strip())
 
     def _list_comments(self, args: dict[str, Any]) -> dict[str, Any]:
+        raw_lim = args.get("limit")
+        lim = 25 if raw_lim is None else max(1, min(50, int(raw_lim)))
         return self._client.list_comments(
             account_id=str(args.get("account_id") or "").strip(),
             video_id=str(args.get("video_id") or "").strip(),
-            limit=int(args.get("limit") or 25),
+            limit=lim,
         )
 
     def _draft_comment_reply(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -742,11 +753,11 @@ class MCPServer:
     def handle_message(self, msg: Any) -> dict[str, Any] | None:
         if not isinstance(msg, dict):
             return self._err(None, -32600, "Invalid Request")
+        if "id" not in msg:
+            return None  # JSON-RPC notification: never respond
         req_id = msg.get("id")
         method = msg.get("method")
         params = msg.get("params")
-        if req_id is None:
-            return None  # JSON-RPC notification: never respond
         if not isinstance(method, str):
             return self._err(req_id, -32600, "Invalid Request: missing method")
         if method == "initialize":
