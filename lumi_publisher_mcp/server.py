@@ -22,7 +22,7 @@ from typing import Any, Callable, TextIO
 from .core.common import IMAGE_TYPES, VIDEO_TYPES, multipart_stream
 
 DEFAULT_BASE_URL = "https://app.lumi.owenisas.com"
-SERVER_INFO = {"name": "lumi-publisher", "version": "0.3.0"}
+SERVER_INFO = {"name": "lumi-publisher", "version": "0.4.0"}
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL = "2024-11-05"
 
@@ -146,7 +146,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "lumi_approve_post",
-        "description": "Explicitly approve a waiting post at its exact version for publishing.",
+        "description": "Approve and schedule/publish a waiting post at its exact version (requires posts:approve scope). Always confirm title, media, visibility, Made-for-Kids, and timing with the workspace owner before calling.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -355,6 +355,117 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "lumi_approve_comment_reply",
+        "description": "Publish an owner-confirmed YouTube comment reply draft (requires posts:approve scope). Always confirm the exact reply text with the owner in chat before calling.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "draft_id": {"type": "string", "description": "Comment reply draft ID (cr...)."},
+                "reply_text": {"type": "string", "description": "Optional updated reply text to publish instead of the saved draft text."},
+            },
+            "required": ["draft_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_update_post",
+        "description": "Edit fields on a waiting draft post (caption/content, media_ids, account_ids, scheduled_at, ai, note, label). Bumps version.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "post_id": {"type": "string", "description": "Waiting post ID (p...)."},
+                "content": {
+                    "oneOf": [
+                        {"type": "string"},
+                        {"type": "object", "additionalProperties": {"type": "string"}},
+                    ],
+                    "description": "Updated caption string or per-platform caption map.",
+                },
+                "account_ids": {"type": "array", "items": {"type": "string"}},
+                "media_ids": {"type": "array", "items": {"type": "string"}},
+                "scheduled_at": {"type": "string", "description": "ISO-8601 proposed publish time, or empty string to clear."},
+                "ai": {"type": "boolean"},
+                "note": {"type": "string"},
+                "label": {"type": "string"},
+            },
+            "required": ["post_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_restore_post",
+        "description": "Restore a kept (cancelled) post back into waiting state so it can be edited and approved again.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "post_id": {"type": "string", "description": "Kept post ID (p...)."},
+            },
+            "required": ["post_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_bulk_cancel_posts",
+        "description": "Cancel multiple waiting drafts or upcoming approved scheduled posts at once (moves them to kept state).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "post_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 100},
+            },
+            "required": ["post_ids"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_bulk_reschedule_posts",
+        "description": "Reschedule multiple approved upcoming posts in one call (requires posts:approve scope).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "post_id": {"type": "string"},
+                            "when": {"type": "string", "description": "ISO-8601 timestamp (>=2 min ahead) or 'now'."},
+                        },
+                        "required": ["post_id", "when"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["items"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_list_youtube_playlists",
+        "description": "List playlists on a connected YouTube channel so an agent can attach playlist_id when approving YouTube uploads.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "account_id": {"type": "string", "description": "Connected YouTube account ID (a...)."},
+            },
+            "required": ["account_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "lumi_list_pinterest_boards",
+        "description": "List boards on a connected Pinterest account so an agent can pass board_id when approving Pins.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "account_id": {"type": "string", "description": "Connected Pinterest account ID (a...)."},
+            },
+            "required": ["account_id"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -365,7 +476,7 @@ TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     "lumi_create_post": {"title": "Stage Draft Post", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
     "lumi_list_posts": {"title": "List Posts", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_schedule_calendar": {"title": "Read Publishing Calendar", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
-    "lumi_approve_post": {"title": "Approve Post (Scoped)", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
+    "lumi_approve_post": {"title": "Approve & Publish Post (Owner-Consented)", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
     "lumi_get_post": {"title": "Get Post Details", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_retry_post": {"title": "Retry Failed Delivery", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
     "lumi_cancel_post": {"title": "Cancel Waiting or Scheduled Post", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
@@ -379,6 +490,13 @@ TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     "lumi_list_comments": {"title": "List YouTube Comments", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_draft_comment_reply": {"title": "Draft YouTube Comment Reply", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
     "lumi_list_comment_drafts": {"title": "List Comment Reply Drafts", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    "lumi_approve_comment_reply": {"title": "Approve & Post YouTube Reply (Owner-Consented)", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
+    "lumi_update_post": {"title": "Edit Waiting Draft Post", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+    "lumi_restore_post": {"title": "Restore Kept Post to Waiting", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+    "lumi_bulk_cancel_posts": {"title": "Bulk Cancel Posts", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
+    "lumi_bulk_reschedule_posts": {"title": "Bulk Reschedule Scheduled Posts", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    "lumi_list_youtube_playlists": {"title": "List YouTube Playlists", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    "lumi_list_pinterest_boards": {"title": "List Pinterest Boards", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
 }
 
 for _t in TOOLS:
@@ -571,6 +689,13 @@ class MCPServer:
             "lumi_list_comments": self._list_comments,
             "lumi_draft_comment_reply": self._draft_comment_reply,
             "lumi_list_comment_drafts": self._list_comment_drafts,
+            "lumi_approve_comment_reply": self._approve_comment_reply,
+            "lumi_update_post": self._update_post,
+            "lumi_restore_post": self._restore_post,
+            "lumi_bulk_cancel_posts": self._bulk_cancel_posts,
+            "lumi_bulk_reschedule_posts": self._bulk_reschedule_posts,
+            "lumi_list_youtube_playlists": self._list_youtube_playlists,
+            "lumi_list_pinterest_boards": self._list_pinterest_boards,
         }
 
     def _list_accounts(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -741,6 +866,56 @@ class MCPServer:
             state=str(args.get("state") or "").strip(),
             account_id=str(args.get("account_id") or "").strip(),
         )
+
+    def _approve_comment_reply(self, args: dict[str, Any]) -> dict[str, Any]:
+        draft_id = args.get("draft_id")
+        if not isinstance(draft_id, str) or not draft_id.strip():
+            raise ValueError("draft_id is required.")
+        safe_id = urllib.parse.quote(draft_id.strip(), safe="")
+        payload = {"reply_text": str(args["reply_text"])} if args.get("reply_text") is not None else {}
+        return self._client.request_json("POST", f"/v1/comments/drafts/{safe_id}/approve", json_body=payload)
+
+    def _update_post(self, args: dict[str, Any]) -> dict[str, Any]:
+        post_id = args.get("post_id")
+        if not isinstance(post_id, str) or not post_id.strip():
+            raise ValueError("post_id is required.")
+        safe_id = urllib.parse.quote(post_id.strip(), safe="")
+        payload = {k: args[k] for k in ("content", "account_ids", "media_ids", "scheduled_at", "ai", "note", "label")
+                   if k in args and args[k] is not None}
+        return self._client.request_json("PATCH", f"/v1/posts/{safe_id}", json_body=payload)
+
+    def _restore_post(self, args: dict[str, Any]) -> dict[str, Any]:
+        post_id = args.get("post_id")
+        if not isinstance(post_id, str) or not post_id.strip():
+            raise ValueError("post_id is required.")
+        safe_id = urllib.parse.quote(post_id.strip(), safe="")
+        return self._client.request_json("POST", f"/v1/posts/{safe_id}/restore", json_body={})
+
+    def _bulk_cancel_posts(self, args: dict[str, Any]) -> dict[str, Any]:
+        ids = args.get("post_ids")
+        if not isinstance(ids, list) or not ids:
+            raise ValueError("post_ids must be a non-empty list.")
+        return self._client.request_json("POST", "/v1/posts/bulk-cancel", json_body={"post_ids": ids})
+
+    def _bulk_reschedule_posts(self, args: dict[str, Any]) -> dict[str, Any]:
+        items = args.get("items")
+        if not isinstance(items, list) or not items:
+            raise ValueError("items must be a non-empty list.")
+        return self._client.request_json("POST", "/v1/posts/bulk-reschedule", json_body={"items": items})
+
+    def _list_youtube_playlists(self, args: dict[str, Any]) -> dict[str, Any]:
+        account_id = args.get("account_id")
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise ValueError("account_id is required.")
+        safe_id = urllib.parse.quote(account_id.strip(), safe="")
+        return self._client.request_json("GET", f"/v1/youtube/{safe_id}/playlists")
+
+    def _list_pinterest_boards(self, args: dict[str, Any]) -> dict[str, Any]:
+        account_id = args.get("account_id")
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise ValueError("account_id is required.")
+        safe_id = urllib.parse.quote(account_id.strip(), safe="")
+        return self._client.request_json("GET", f"/v1/pinterest/{safe_id}/boards")
 
     @staticmethod
     def _ok(req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
