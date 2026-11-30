@@ -23,6 +23,9 @@ from .core.common import IMAGE_TYPES, VIDEO_TYPES, multipart_stream
 
 DEFAULT_BASE_URL = "https://app.lumi.owenisas.com"
 SERVER_INFO = {"name": "lumi-publisher", "version": "0.4.0"}
+SKILL_VERSION = SERVER_INFO["version"]
+SKILL_URL = "https://lumi.owenisas.com/skill.md"
+SKILL_VERSION_URL = "https://lumi.owenisas.com/skill-version.json"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL = "2024-11-05"
 
