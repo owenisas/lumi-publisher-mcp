@@ -1,11 +1,11 @@
 ---
 name: lumi-publisher
-version: "0.4.0"
-updated: "2026-11-30"
-description: Set up and operate Lumi Publisher (https://app.lumi.owenisas.com) — a human-consented social publishing workspace. Interviews the user, registers or links a workspace, guides channel connection (YouTube, Bluesky, Discord, Telegram, Mastodon, TikTok, Pinterest, Meta), wires MCP (26 tools) or REST /v1, stages or chat-approves posts & YouTube comment replies, and reads live telemetry.
+version: "0.4.1"
+updated: "2026-12-01"
+description: Set up and operate Lumi Publisher (https://app.lumi.owenisas.com) — a human-consented social publishing workspace. Interviews the user, registers or links a workspace, guides channel connection (YouTube, Bluesky, Discord, Telegram, Mastodon, TikTok, Pinterest, Meta), wires MCP (27 tools) or REST /v1, stages or chat-approves posts, updates live YouTube thumbnails/metadata, handles YouTube comments, and reads live telemetry.
 homepage: https://lumi.owenisas.com
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
   version_check: https://lumi.owenisas.com/skill-version.json
   skill_url: https://lumi.owenisas.com/skill.md
   api_base: https://app.lumi.owenisas.com
@@ -15,15 +15,15 @@ metadata:
   docs: https://lumi.owenisas.com/llms-full.txt
 ---
 
-# Lumi Publisher — Agent Skill & Guided Setup (`v0.4.0`)
+# Lumi Publisher — Agent Skill & Guided Setup (`v0.4.1`)
 
-Use this skill to onboard a user onto **Lumi Publisher** (`https://app.lumi.owenisas.com`) and manage drafts, media uploads, owner-consented publishing, YouTube comments, webhooks, and telemetry on their behalf.
+Use this skill to onboard a user onto **Lumi Publisher** (`https://app.lumi.owenisas.com`) and manage drafts, media uploads, owner-consented publishing, post-publish YouTube thumbnail/metadata edits, YouTube comments, webhooks, and telemetry on their behalf.
 
 ## Keeping this skill up to date (auto-version check)
 
 - Every `/v1/*` and `/mcp` response returns headers `X-Lumi-Skill-Version` and `X-Lumi-Skill-Url` (and MCP `initialize` returns `serverInfo.version`).
 - You can also check `GET https://lumi.owenisas.com/skill-version.json` anytime.
-- **Self-update rule:** If `X-Lumi-Skill-Version` (or `serverInfo.version`) is newer than this file's `version` (`0.4.0`), re-fetch `https://lumi.owenisas.com/skill.md`, overwrite your saved local copy if you keep one, and mention the new capabilities briefly to the user.
+- **Self-update rule:** If `X-Lumi-Skill-Version` (or `serverInfo.version`) is newer than this file's `version` (`0.4.1`), re-fetch `https://lumi.owenisas.com/skill.md`, overwrite your saved local copy if you keep one, and mention the new capabilities briefly to the user.
 
 Lumi is **human-consented**: nothing ever publishes silently. You can run in two modes depending on the API key the owner creates:
 - **Draft-only key (default):** You upload media, stage drafts, and stage YouTube comment replies; the human approves in `https://app.lumi.owenisas.com`.
@@ -40,7 +40,7 @@ Lumi is **human-consented**: nothing ever publishes silently. You can run in two
 ## First-time onboarding (interview first, then act)
 
 ### Step 1 — Ask 3 short questions and wait for answers
-1. **Workspace:** Do you already have a Lumi account at `https://app.lumi.owenisas.com`, or should I register a new sandbox workspace for you now (you claim it in one click with Google for a 14-day free trial)?
+1. **Workspace:** Do you already have a Lumi account at `https://app.lumi.owenisas.com`, or should I register a new sandbox workspace for you now (you claim it in one click with Google for a 7-day free trial)?
 2. **Channels to connect first:** Which platforms do you want to post to?
    - **Live for everyone right now:**
      - **YouTube** (Google-verified OAuth 2.0 — full public access, playlists, thumbnails, Public/Unlisted/Private)
@@ -121,12 +121,13 @@ Full manifest at `https://lumi.owenisas.com/.well-known/mcp.json` and Server Car
 
 ---
 
-## Day-to-day API & MCP reference (26 tools)
+## Day-to-day API & MCP reference (27 tools)
 
 - **Accounts & metadata:** `GET /v1/accounts` (`lumi_list_accounts`), `GET /v1/youtube/{id}/playlists` (`lumi_list_youtube_playlists`), `GET /v1/pinterest/{id}/boards` (`lumi_list_pinterest_boards`)
 - **Upload media:** `POST /v1/media/upload` (`multipart/form-data` field `file`; stdio MCP: `lumi_upload_media`)
 - **Stage & edit draft:** `POST /v1/posts` (`lumi_create_post`), `PATCH /v1/posts/{id}` (`lumi_update_post`), `GET /v1/posts` (`lumi_list_posts`), `GET /v1/posts/{id}` (`lumi_get_post`)
-- **Owner-consented approve & publish:** `POST /v1/posts/{id}/approve` (`lumi_approve_post`, requires `posts:approve`; pass `version`, `when` = `"now"`/`"proposed"`/ISO-8601, plus `youtube: {acct_id: {privacy, kids, playlist_id?, tags?}}` or `pinterest: {acct_id: {board_id}}`)
+- **Owner-consented approve & publish:** `POST /v1/posts/{id}/approve` (`lumi_approve_post`, requires `posts:approve`; pass `version`, `when` = `"now"`/`"proposed"`/ISO-8601, plus `youtube: {acct_id: {privacy, kids, playlist_id?, tags?, thumbnail_media_id?}}` or `pinterest: {acct_id: {board_id}}`)
+- **Update an already-published YouTube video (thumbnail, metadata, privacy, playlist):** `PATCH /v1/youtube/{account_id}/videos/{video_id}` (`lumi_update_youtube_video`, requires `posts:approve` + owner confirmation in chat; upload a JPEG/PNG <= 2 MB first via `POST /v1/media/upload` and pass `thumbnail_media_id`, plus optional `title`, `description`, `tags`, `privacy`, `playlist_id` — works on any video owned by that YouTube channel)
 - **Reschedule, cancel, restore, & bulk ops:**
   - Reschedule approved post: `POST /v1/posts/{id}/reschedule` (`lumi_reschedule_post`), bulk: `POST /v1/posts/bulk-reschedule` (`lumi_bulk_reschedule_posts`, requires `posts:approve`).
   - Cancel waiting or upcoming scheduled post: `DELETE /v1/posts/{id}` (`lumi_cancel_post`), bulk: `POST /v1/posts/bulk-cancel` (`lumi_bulk_cancel_posts`).
@@ -140,5 +141,5 @@ Full manifest at `https://lumi.owenisas.com/.well-known/mcp.json` and Server Car
 - **Calendar:** `GET /v1/schedule?from=ISO&to=ISO` (`lumi_schedule_calendar`)
 - **Telemetry:** `GET /v1/analytics/overview?refresh=true` (`lumi_analytics_overview`), `GET /v1/accounts/{account_id}/metrics?refresh=true` (`lumi_account_metrics`), `GET /v1/analytics/posts/{id}?refresh=true` (`lumi_post_metrics`)
 - **Webhooks (HMAC-SHA256):** `GET|POST /v1/webhooks`, `POST /v1/webhooks/{id}/test`, `DELETE /v1/webhooks/{id}` (verify `X-Lumi-Signature: t=<ts>,v1=<hex>`; events include `post.rescheduled` and `comment.replied`)
-- **Billing & claim status:** `GET /v1/billing/status`
+- **Billing, plans & HTTP 402:** `GET /v1/billing/status` returns `plan`, `effective_tier`, `usage`, `limits`, `available_plans`, `trial_days` (7), and `upgrade_url`. Free ($0) covers 1 channel, 5 posts/month, 1 YouTube upload/day, 500 MB, and draft-only API keys (20 req/min). Lite ($2/mo, billed $6/qtr or $19/yr, 2x launch promo with 7-day free trial) unlocks 6 channels, 120 posts/month, 10 YT/day, 20 GB, 6 webhooks, bulk ops, comment replies, and `posts:approve` autopilot (60 req/min). If any call returns HTTP `402` (`code: "upgrade_required"`), stop retrying and hand the human `upgrade_url` (`https://app.lumi.owenisas.com/#settings`).
 - **Full OpenAPI schema:** `https://lumi.owenisas.com/openapi.json`

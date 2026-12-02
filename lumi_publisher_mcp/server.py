@@ -22,7 +22,7 @@ from typing import Any, Callable, TextIO
 from .core.common import IMAGE_TYPES, VIDEO_TYPES, multipart_stream
 
 DEFAULT_BASE_URL = "https://app.lumi.owenisas.com"
-SERVER_INFO = {"name": "lumi-publisher", "version": "0.4.0"}
+SERVER_INFO = {"name": "lumi-publisher", "version": "0.4.1"}
 SKILL_VERSION = SERVER_INFO["version"]
 SKILL_URL = "https://lumi.owenisas.com/skill.md"
 SKILL_VERSION_URL = "https://lumi.owenisas.com/skill-version.json"
@@ -469,6 +469,30 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "lumi_update_youtube_video",
+        "description": (
+            "Update an already-published YouTube video on a connected channel: swap its custom thumbnail "
+            "(JPEG/PNG <= 2 MB uploaded first via lumi_upload_media), edit title/description/tags/privacy, "
+            "or add it to a playlist. Requires an API key with 'posts:approve' scope (Lite+ plan). "
+            "ALWAYS show the owner the exact changes in chat and get their explicit confirmation first."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "account_id": {"type": "string", "description": "Connected YouTube account ID (a...)."},
+                "video_id": {"type": "string", "description": "YouTube video ID (e.g. gSI841-F5Xg)."},
+                "thumbnail_media_id": {"type": "string", "description": "Optional Lumi media ID (m...) of a JPEG/PNG image <= 2 MB."},
+                "title": {"type": "string", "description": "Optional new video title (1-100 chars)."},
+                "description": {"type": "string", "description": "Optional new video description (<= 5000 chars)."},
+                "tags": {"type": "array", "items": {"type": "string"}, "description": "Optional replacement list of tags (<= 500 chars total)."},
+                "privacy": {"type": "string", "enum": ["public", "unlisted", "private"], "description": "Optional visibility change."},
+                "playlist_id": {"type": "string", "description": "Optional YouTube playlist ID to add this video to."},
+            },
+            "required": ["account_id", "video_id"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -500,6 +524,7 @@ TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     "lumi_bulk_reschedule_posts": {"title": "Bulk Reschedule Scheduled Posts", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_list_youtube_playlists": {"title": "List YouTube Playlists", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "lumi_list_pinterest_boards": {"title": "List Pinterest Boards", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    "lumi_update_youtube_video": {"title": "Update Published YouTube Video (Owner-Consented)", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 }
 
 for _t in TOOLS:
@@ -699,6 +724,7 @@ class MCPServer:
             "lumi_bulk_reschedule_posts": self._bulk_reschedule_posts,
             "lumi_list_youtube_playlists": self._list_youtube_playlists,
             "lumi_list_pinterest_boards": self._list_pinterest_boards,
+            "lumi_update_youtube_video": self._update_youtube_video,
         }
 
     def _list_accounts(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -919,6 +945,24 @@ class MCPServer:
             raise ValueError("account_id is required.")
         safe_id = urllib.parse.quote(account_id.strip(), safe="")
         return self._client.request_json("GET", f"/v1/pinterest/{safe_id}/boards")
+
+    def _update_youtube_video(self, args: dict[str, Any]) -> dict[str, Any]:
+        account_id = args.get("account_id")
+        video_id = args.get("video_id")
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise ValueError("account_id is required.")
+        if not isinstance(video_id, str) or not video_id.strip():
+            raise ValueError("video_id is required.")
+        payload = {
+            k: args[k]
+            for k in ("thumbnail_media_id", "title", "description", "tags", "privacy", "playlist_id")
+            if k in args and args[k] is not None
+        }
+        if not payload:
+            raise ValueError("Provide at least one field to update (thumbnail_media_id, title, description, tags, privacy, or playlist_id).")
+        safe_acct = urllib.parse.quote(account_id.strip(), safe="")
+        safe_vid = urllib.parse.quote(video_id.strip(), safe="")
+        return self._client.request_json("PATCH", f"/v1/youtube/{safe_acct}/videos/{safe_vid}", json_body=payload)
 
     @staticmethod
     def _ok(req_id: Any, result: dict[str, Any]) -> dict[str, Any]:

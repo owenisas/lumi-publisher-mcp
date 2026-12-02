@@ -1,12 +1,12 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "com.owenisas.lumi/publisher",
-  "description": "Approval-first social & video publishing for creators and AI agents. Drafts require human approval.",
+  "description": "Approval-first YouTube & social publishing for AI agents. Nothing posts until the owner approves.",
   "repository": {
     "url": "https://github.com/owenisas/lumi-publisher-mcp",
     "source": "github"
   },
-  "version": "0.4.0",
+  "version": "0.5.1",
   "remotes": [
     {
       "type": "streamable-http",
@@ -14,8 +14,8 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Bearer lumi_sk_... workspace API key (get one at https://app.lumi.owenisas.com/#developer or POST /v1/agents/register)",
-          "isRequired": true,
+          "description": "Optional: Bearer lumi_sk_... workspace API key (https://app.lumi.owenisas.com/#developer). Clients with OAuth 2.1 can connect without it.",
+          "isRequired": false,
           "isSecret": true
         }
       ]
