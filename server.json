@@ -6,7 +6,7 @@
     "url": "https://github.com/owenisas/lumi-publisher-mcp",
     "source": "github"
   },
-  "version": "0.5.1",
+  "version": "0.6.0",
   "remotes": [
     {
       "type": "streamable-http",
